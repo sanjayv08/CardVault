@@ -1,0 +1,109 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  ADMIN
+  ISSUER
+  CARDHOLDER
+}
+
+model User {
+  id           String        @id @default(uuid())
+  name         String
+  email        String        @unique
+  passwordHash String
+  role         Role          @default(CARDHOLDER)
+  kycStatus    String        @default("PENDING") // PENDING, VERIFIED, REJECTED
+  phone        String?
+  address      String?
+  createdAt    DateTime      @default(now())
+  
+  cards        Card[]
+  programs     CardProgram[] @relation("IssuerPrograms")
+  notifications Notification[]
+  activityLogs ActivityLog[]
+}
+
+model CardProgram {
+  id           String   @id @default(uuid())
+  issuerId     String
+  issuer       User     @relation("IssuerPrograms", fields: [issuerId], references: [id])
+  name         String
+  cardType     String   // Credit, Debit, Prepaid
+  scheme       String   // Visa, Mastercard, RuPay
+  defaultLimit Float    @default(0)
+  maxCards     Int      @default(100)
+  createdAt    DateTime @default(now())
+  
+  cards        Card[]
+}
+
+model Card {
+  id           String       @id @default(uuid())
+  userId       String
+  user         User         @relation(fields: [userId], references: [id])
+  programId    String
+  program      CardProgram  @relation(fields: [programId], references: [id])
+  type         String       // Credit, Debit, Prepaid, Virtual
+  network      String       // Visa, Mastercard, RuPay
+  status       String       @default("PENDING") // PENDING, ACTIVE, BLOCKED, EXPIRED, CLOSED
+  maskedNumber String       // e.g. "XXXX-XXXX-XXXX-1234"
+  token        String       @unique // Unique identifier representing full card details
+  creditLimit  Float        @default(0)
+  balance      Float        @default(0)
+  expiryDate   DateTime
+  pinHash      String?
+  createdAt    DateTime     @default(now())
+  
+  transactions Transaction[]
+  fraudAlerts  FraudAlert[]
+}
+
+model Transaction {
+  id          String   @id @default(uuid())
+  cardId      String
+  card        Card     @relation(fields: [cardId], references: [id])
+  amount      Float
+  currency    String   // INR, USD, AED
+  merchant    String
+  category    String   // Shopping, Food, Travel, Utilities, Others
+  status      String   // PENDING, APPROVED, DECLINED, REVERSED
+  createdAt   DateTime @default(now())
+  
+  fraudAlerts FraudAlert[]
+}
+
+model FraudAlert {
+  id            String       @id @default(uuid())
+  cardId        String
+  card          Card         @relation(fields: [cardId], references: [id])
+  transactionId String?
+  transaction   Transaction? @relation(fields: [transactionId], references: [id])
+  reason        String
+  status        String       @default("PENDING") // PENDING, RESOLVED
+  createdAt     DateTime     @default(now())
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  message   String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model ActivityLog {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  action    String
+  target    String
+  createdAt DateTime @default(now())
+}
